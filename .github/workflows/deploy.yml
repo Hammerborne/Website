@@ -110,7 +110,7 @@ jobs:
     needs: codex
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -137,6 +137,19 @@ jobs:
         with:
           path: out
 
+      # GitHub's artifact list sometimes lags the upload just above, and deploy-pages then fails with
+      # "No artifacts named github-pages were found" although the artifact is there. Wait and try once more
+      # in this run: re-running the job instead uploads a second github-pages artifact, which deploy-pages refuses.
       - name: Deploy
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Wait for the artifact to be listed
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+
+      - name: Deploy (retry)
+        id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
